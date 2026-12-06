@@ -1,5 +1,4 @@
 // Tableau de bord : 4 indicateurs + 4 graphiques, alimentés par /api/v1/stats et /api/v1/files.
-Chart.defaults.maintainAspectRatio = false;
 const SINCE = { "24h": "now-24h", "7j": "now-7d", "30j": "now-30d" };
 const SEVERITY_COLORS = {
   critical: "#dc3545", high: "#fd7e14", medium: "#ffc107", low: "#0dcaf0", info: "#6c757d",
@@ -68,12 +67,12 @@ async function load() {
     const [stats, failures, critical, files] = await Promise.all([
       getJSON("/api/v1/stats?" + since),
       getJSON("/api/v1/stats?event_type=authentication&result=failure&" + since),
-      getJSON("/api/v1/stats?severity=critical&" + since),
+      getJSON("/api/v1/alerts/stats"),
       getJSON("/api/v1/files?size=1"),
     ]);
     $("kpi-events").textContent = fmt(stats.total);
     $("kpi-failures").textContent = fmt(failures.total);
-    $("kpi-critical").textContent = fmt(critical.total);
+    $("kpi-critical").textContent = fmt(critical.critical_open);
     $("kpi-files").textContent = fmt(files.total);
     render(stats);
   } catch (err) {

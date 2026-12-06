@@ -47,7 +47,7 @@ def test_une_alerte_par_correspondance():
     db, es = FakeDb(), FakeEs((("1.2.3.4", 8), ("5.6.7.8", 6)))
     rule_id = add_rule(db)
     summary = run_cycle(db, es, FakeRedis(), now=NOW)
-    assert summary == {"rules": 1, "alerts": 2, "blocked": 0, "errors": 0}
+    assert summary == {"rules": 1, "alerts": 2, "blocked": 0, "errors": 0, "woken": 0}
     first = alerts(db)[0]
     assert first["rule_id"] == rule_id and first["rule_name"] == "Brute force"
     assert first["key"] == "1.2.3.4" and first["count"] == 8 and first["severity"] == "high"
@@ -179,7 +179,7 @@ def test_parse_networks():
 def test_api_alertes_lecture_et_filtre(make_client, monkeypatch):
     db = FakeDb()
     rule_id = add_rule(db)
-    monkeypatch.setattr("app.rules.get_db", lambda: db)
+    monkeypatch.setattr("app.alerts_api.get_db", lambda: db)
     run_cycle(db, FakeEs((("1.2.3.4", 8), ("5.6.7.8", 6))), FakeRedis(), now=NOW)
     db[ALERTS].docs[0]["status"] = "resolved"
     client = make_client("lecteur")
@@ -190,7 +190,7 @@ def test_api_alertes_lecture_et_filtre(make_client, monkeypatch):
 
 
 def test_api_alertes_parametres_invalides(make_client, monkeypatch):
-    monkeypatch.setattr("app.rules.get_db", lambda: FakeDb())
+    monkeypatch.setattr("app.alerts_api.get_db", lambda: FakeDb())
     client = make_client("lecteur")
     assert client.get("/api/v1/alerts?status=nimporte").status_code == 400
     assert client.get("/api/v1/alerts?size=abc").status_code == 400

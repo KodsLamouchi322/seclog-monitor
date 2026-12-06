@@ -40,6 +40,9 @@ def create_app() -> Flask:
     from .rules import bp as rules_bp
 
     app.register_blueprint(rules_bp)
+    from .alerts_api import bp as alerts_bp
+
+    app.register_blueprint(alerts_bp)
     from .ratelimit import init_rate_limit
     init_rate_limit(app)
     from .auth import bp as auth_bp, init_blacklist
@@ -76,6 +79,19 @@ def create_app() -> Flask:
     @app.get("/rules")
     def rules_page():
         return render_template("rules.html")
+
+    @app.get("/docs")
+    def docs_page():
+        return render_template("docs.html")
+
+    @app.get("/api/openapi.json")
+    def openapi_spec():
+        from .openapi import build_spec
+        return jsonify(build_spec())
+
+    @app.get("/alerts")
+    def alerts_page():
+        return render_template("alerts.html")
 
     @app.get("/kibana")
     def kibana_page():

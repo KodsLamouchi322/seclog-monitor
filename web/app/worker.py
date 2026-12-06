@@ -15,6 +15,7 @@ from .alert_engine import parse_networks, run_cycle
 from .cache import get_redis
 from .db import get_db
 from .es import get_es
+from .notifier import Notifier, send_pending
 
 HEARTBEAT = Path(os.getenv("WORKER_HEARTBEAT", "/tmp/worker_heartbeat"))
 log = logging.getLogger("seclog.worker")
@@ -31,11 +32,14 @@ def main() -> None:
         never_block = parse_networks(os.getenv("ALERT_NEVER_BLOCK", ""))
     except ValueError as exc:
         raise SystemExit(f"ALERT_NEVER_BLOCK invalide : {exc}")
+    notifier = Notifier.from_env()
+    base_url = os.getenv("APP_PUBLIC_URL", "http://localhost:8000")
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    log.info("Worker d'alerting démarré (intervalle %s s, adresses protégées : %s)", interval,
-             ", ".join(map(str, never_block)) or "aucune")
+    log.info("Worker d'alerting démarré (intervalle %s s, adresses protégées : %s, canaux de notification : %s)",
+             interval, ", ".join(map(str, never_block)) or "aucune",
+             ", ".join(c.name for c in notifier.channels) or "aucun")
     while not stop.is_set():
         started = time.monotonic()
         try:
@@ -43,6 +47,10 @@ def main() -> None:
                 summary = run_cycle(get_db(), get_es(), get_redis(), block_ttl=app.config["BLACKLIST_TTL"],
                                     never_block=never_block)
             log.info("Passe terminée : %s", summary)
+            with app.app_context():
+                sent = send_pending(get_db(), notifier, base_url=base_url)
+            if sent["alerts"]:
+                log.info("Notifications : %s", sent)
         except Exception:  # noqa: BLE001 - le worker ne doit jamais s'arrêter sur une erreur ponctuelle
             log.exception("Passe d'évaluation en échec ; nouvelle tentative au prochain cycle")
         touch_heartbeat(HEARTBEAT)

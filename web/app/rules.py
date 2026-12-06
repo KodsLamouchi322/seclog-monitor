@@ -9,7 +9,6 @@ from flask import Blueprint, jsonify, request
 from pymongo.errors import PyMongoError
 
 from .access import get_session
-from .alert_engine import ALERTS
 from .alerting import MAX_WINDOW_MINUTES, RULE_TYPES, SEVERITIES, evaluate, validate_rule
 from .api import _serialize
 from .db import get_db
@@ -122,24 +121,3 @@ def test_rule():
         return jsonify(error="Règle invalide pour Elasticsearch."), 400
     except (ApiError, TransportError):
         return jsonify(error="Elasticsearch indisponible."), 503
-
-
-ALERT_STATUSES = ("open", "acknowledged", "resolved", "snoozed")
-
-
-@bp.get("/alerts")
-def list_alerts():
-    """Alertes les plus récentes d'abord ; filtre facultatif ?status=open ; ?size= (1 à 100, 20 par défaut)."""
-    status = request.args.get("status")
-    if status and status not in ALERT_STATUSES:
-        return jsonify(error="status doit valoir : " + ", ".join(ALERT_STATUSES) + "."), 400
-    try:
-        size = min(100, max(1, int(request.args.get("size", 20))))
-    except ValueError:
-        return jsonify(error="size doit être un entier."), 400
-    docs = get_db()[ALERTS].find({"status": status} if status else {}).sort("_id", -1).limit(size)
-    results = []
-    for doc in docs:
-        doc["rule_id"] = str(doc.get("rule_id"))
-        results.append(_serialize(doc))
-    return jsonify(results=results)

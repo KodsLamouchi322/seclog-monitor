@@ -9,6 +9,9 @@ class FakeCursor(list):
     def limit(self, n):
         return FakeCursor(self[:n])
 
+    def skip(self, n):
+        return FakeCursor(self[n:])
+
 
 class FakeCollection:
     def __init__(self):
@@ -23,7 +26,10 @@ class FakeCollection:
     @staticmethod
     def _match(doc, query):
         for key, value in query.items():
-            if isinstance(value, dict) and "$gte" in value:
+            if isinstance(value, dict) and "$in" in value:
+                if doc.get(key) not in value["$in"]:
+                    return False
+            elif isinstance(value, dict) and "$gte" in value:
                 if not doc.get(key) or doc[key] < value["$gte"]:
                     return False
             elif doc.get(key) != value:
@@ -37,6 +43,9 @@ class FakeCollection:
     def find(self, query=None):
         # comme MongoDB : chaque lecture renvoie des copies (le code appelant peut modifier les documents)
         return FakeCursor(dict(d) for d in self.docs if self._match(d, query or {}))
+
+    def count_documents(self, query):
+        return len(self.find(query))
 
     def update_one(self, query, update):
         doc = next((d for d in self.docs if self._match(d, query)), None)

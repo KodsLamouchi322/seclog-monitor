@@ -28,6 +28,23 @@ def parse_networks(text: str) -> list:
     return [ipaddress.ip_network(part.strip(), strict=False) for part in (text or "").split(",") if part.strip()]
 
 
+def naive_utc(moment: datetime) -> datetime:
+    """MongoDB renvoie des dates sans fuseau (UTC) : on compare toujours des dates sans fuseau."""
+    return moment.astimezone(timezone.utc).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def wake_snoozed(db, now: datetime) -> int:
+    """Remet « ouvertes » les alertes dont la pause est terminée."""
+    woken = 0
+    for doc in db[ALERTS].find({"status": "snoozed"}):
+        until = doc.get("snoozed_until")
+        if until is not None and naive_utc(until) <= naive_utc(now):
+            fields = {"status": "open", "snoozed_until": None, "updated_at": now}
+            db[ALERTS].update_one({"_id": doc["_id"]}, {"$set": fields})
+            woken += 1
+    return woken
+
+
 def is_blockable(ip: str, never_block=()) -> tuple[bool, str]:
     """(autorisé, raison du refus). Les adresses internes ne sont jamais bloquées : on risquerait de s'enfermer."""
     try:
@@ -65,7 +82,7 @@ def _block(redis, ip: str, ttl: int, never_block, budget: int) -> tuple[bool, st
 def run_cycle(db, es, redis, now: datetime | None = None, block_ttl: int = 900, never_block=()) -> dict:
     """Une passe d'évaluation de toutes les règles actives. Retourne un résumé chiffré."""
     now = now or datetime.now(timezone.utc)
-    summary = {"rules": 0, "alerts": 0, "blocked": 0, "errors": 0}
+    summary = {"rules": 0, "alerts": 0, "blocked": 0, "errors": 0, "woken": wake_snoozed(db, now)}
     blocks_left = MAX_BLOCKS_PER_CYCLE
     for stored in db[RULES].find({"enabled": True}):
         summary["rules"] += 1
@@ -88,7 +105,8 @@ def run_cycle(db, es, redis, now: datetime | None = None, block_ttl: int = 900, 
             alert = {"rule_id": stored["_id"], "rule_name": rule["name"], "rule_type": rule["type"],
                      "severity": rule["severity"], "key": finding["key"], "count": finding["count"],
                      "detail": finding.get("detail", ""), "window_minutes": rule["window_minutes"],
-                     "status": "open", "blocked": False, "block_note": "", "created_at": now}
+                     "status": "open", "blocked": False, "block_note": "", "created_at": now,
+                     "notified": False, "notify_attempts": 0, "notify_status": {}}
             if rule["block_ip"]:
                 blocked, note = _block(redis, finding["key"], block_ttl, never_block, blocks_left)
                 alert["blocked"], alert["block_note"] = blocked, note
