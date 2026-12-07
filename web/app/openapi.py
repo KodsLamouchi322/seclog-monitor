@@ -35,6 +35,7 @@ def err(description):
 R401, R403, R404, R429 = (err("Connexion requise (session absente ou expirée)."), err("Rôle insuffisant."),
                           err("Ressource introuvable."), err("Trop de requêtes (60 par minute et par IP)."))
 SECURED = [{"cookieAuth": []}]
+LOGIN_EXAMPLE = {"username": "analyste", "password": "<mot de passe>"}  # nosec B105
 
 
 def query(name, description, schema=None, example=None):
@@ -139,7 +140,7 @@ def build_spec() -> dict:
             "tags": ["Authentification"], "summary": "Ouvrir une session",
             "description": "Pose le cookie de session `seclog_sid` (valable 1 heure). Après 5 échecs, l'adresse IP "
                            "est bloquée 15 minutes.",
-            "requestBody": json_body(ref("Credentials"), {"username": "analyste", "password": "mot-de-passe"}),
+            "requestBody": json_body(ref("Credentials"), LOGIN_EXAMPLE),
             "responses": {"200": ok("Session ouverte", example={"status": "ok", "username": "analyste"}),
                           "400": err("username et password requis"),
                           "401": ok("Identifiants invalides", example={"error": "invalid_credentials",

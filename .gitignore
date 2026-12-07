@@ -35,3 +35,7 @@ Thumbs.db
 data/samples/security_logs.*
 data/samples/security_logs.*
 .env.old
+
+htmlcov/
+coverage.xml
+.coverage

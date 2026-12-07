@@ -6,6 +6,7 @@ Le fichier /tmp/worker_heartbeat est mis à jour à chaque passe : c'est ce que 
 import logging
 import os
 import signal
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -17,7 +18,7 @@ from .db import get_db
 from .es import get_es
 from .notifier import Notifier, send_pending
 
-HEARTBEAT = Path(os.getenv("WORKER_HEARTBEAT", "/tmp/worker_heartbeat"))
+HEARTBEAT = Path(os.getenv("WORKER_HEARTBEAT", str(Path(tempfile.gettempdir()) / "worker_heartbeat")))
 log = logging.getLogger("seclog.worker")
 
 

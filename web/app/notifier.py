@@ -92,7 +92,9 @@ def build_digest(alerts: list, overflow: int, base_url: str) -> tuple[str, str]:
 class EmailChannel:
     name = "email"
 
-    def __init__(self, host, port, sender, recipients, user="", password="", starttls=True, use_ssl=False):
+    # mot de passe vide = serveur SMTP sans authentification
+    def __init__(self, host, port, sender, recipients, user="", password="",  # nosec B107
+                 starttls=True, use_ssl=False):
         self.host, self.port, self.sender, self.recipients = host, port, sender, recipients
         self.user, self.password, self.starttls, self.use_ssl = user, password, starttls, use_ssl
 
