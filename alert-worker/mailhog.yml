@@ -1,0 +1,10 @@
+
+  # Boîte mail de test (développement) : reçoit les e-mails d'alerte sans les envoyer vraiment.
+  # Interface web : http://localhost:8025   (SMTP interne : mailhog:1025)
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: seclog-mailhog
+    ports:
+      - "8025:8025"
+    networks: [seclog-net]
+    restart: unless-stopped

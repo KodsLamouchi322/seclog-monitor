@@ -1,12 +1,25 @@
-# Worker d'alerting
+# Worker d'alerting et notifications
 
-Le worker utilise le code de `web/app` (modules `worker.py`, `alert_engine.py`, `alerting.py`) et la même image que
-l'application web. Ce dossier contient seulement `service.yml`, le bloc à ajouter à `docker-compose.yml`.
+Le worker utilise le code de `web/app` (`worker.py`, `alert_engine.py`, `alerting.py`, `notifier.py`) et la même image
+que l'application web. Ce dossier contient les blocs à ajouter à `docker-compose.yml` et le modèle de configuration.
 
-Ajout du service (une seule fois, depuis la racine du dépôt) :
+| Fichier | Rôle |
+|---|---|
+| `service.yml` | service `alert-worker` (évaluation des règles, alertes, blocage d'IP, notifications) |
+| `mailhog.yml` | boîte mail de test : interface http://localhost:8025, SMTP interne `mailhog:1025` |
+| `notifications.env.example` | variables à copier dans `.env` (SMTP, webhooks Slack, Discord, Teams) |
+
+Ajout d'un bloc au compose (depuis la racine du dépôt, une seule fois par bloc) :
 
     awk 'FNR==NR{snip=snip $0 "\n"; next} /^networks:/{printf "%s", snip} {print}' \
-        alert-worker/service.yml docker-compose.yml > docker-compose.new && mv docker-compose.new docker-compose.yml
+        alert-worker/<fichier>.yml docker-compose.yml > docker-compose.new && mv docker-compose.new docker-compose.yml
 
-Variables facultatives du `.env` : `ALERT_INTERVAL_SECONDS` (60) et `ALERT_NEVER_BLOCK` (adresses ou réseaux à ne jamais
-bloquer, séparés par des virgules). Les adresses internes (10.x, 192.168.x, 127.x...) ne sont jamais bloquées.
+Les variables du `.env` sont lues au démarrage du conteneur : après une modification, relancer avec
+`docker compose up -d --force-recreate alert-worker`.
+
+Test de la configuration, sans attendre une vraie alerte :
+
+    MSYS_NO_PATHCONV=1 docker compose exec alert-worker python -m app.notifier --test
+
+Les adresses internes (10.x, 192.168.x, 127.x...) ne sont jamais bloquées ; `ALERT_NEVER_BLOCK` ajoute des adresses ou
+réseaux protégés, séparés par des virgules.

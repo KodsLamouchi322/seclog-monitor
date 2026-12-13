@@ -162,6 +162,7 @@ services:
       args:
         INSTALL_DEV: "1"
     container_name: seclog-alert-worker
+    env_file: .env
     command: ["python", "-m", "app.worker"]
     environment:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY manquant, voir .env.example}
@@ -187,6 +188,16 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+    restart: unless-stopped
+
+  # Boîte mail de test (développement) : reçoit les e-mails d'alerte sans les envoyer vraiment.
+  # Interface web : http://localhost:8025   (SMTP interne : mailhog:1025)
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: seclog-mailhog
+    ports:
+      - "8025:8025"
+    networks: [seclog-net]
     restart: unless-stopped
 networks:
   seclog-net:
