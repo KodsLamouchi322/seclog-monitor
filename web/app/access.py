@@ -6,13 +6,14 @@ Une seule règle globale (before_request) protège toute l'application :
 - selon le rôle : lecteur < analyste < admin.
   - lecteur : consulter (recherche, statistiques, fichiers) ;
   - analyste : lecteur + importer des fichiers (/upload) ;
-  - admin : tout, y compris la liste noire d'IP et la gestion des règles d'alerte.
+  - admin : tout, y compris la liste noire d'IP, la gestion des règles d'alerte et des comptes (/admin).
 Un rôle inconnu n'a aucun droit.
 """
 from urllib.parse import quote
 
 from flask import Blueprint, g, jsonify, redirect, render_template, request, url_for
 
+from .audit import record
 from .sessions import load_session
 
 bp = Blueprint("access", __name__)
@@ -37,6 +38,8 @@ def role_level(session) -> int:
 
 
 def required_level(path: str, method: str) -> int:
+    if path == "/admin" or path.startswith("/api/v1/users"):
+        return ROLE_LEVEL["admin"]  # gestion des comptes : même la lecture est réservée aux admins
     if method not in SAFE_METHODS and path.startswith("/api/v1/rules"):
         return ROLE_LEVEL["admin"]  # créer, modifier, supprimer ou tester une règle d'alerte
     if path.startswith("/upload") or method not in SAFE_METHODS:
@@ -69,6 +72,8 @@ def init_access(app):
                 return redirect(url_for("access.login_page") + "?next=" + quote(target, safe="/"))
             return jsonify(error="unauthenticated", message="Connexion requise."), 401
         if role_level(session) < required_level(path, request.method):
+            record("access.denied", target=path, result="denied", detail={"method": request.method},
+                   actor=session.get("username"), role=session.get("role"))
             if _wants_html():
                 return render_template("errors/403.html"), 403
             return jsonify(error="forbidden", message="Droits insuffisants pour cette action."), 403

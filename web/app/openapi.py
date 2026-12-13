@@ -62,6 +62,7 @@ FILTERS = [
     query("date_from", "Début (ISO 8601 ou date relative Elasticsearch)", example="now-30d"),
     query("date_to", "Fin (ISO 8601 ou date relative)", example="now"),
 ]
+USER_CREATE_EXAMPLE = {"username": "marie", "email": "marie@seclog.local", "role": "analyste"}
 PAGING = [query("page", "Numéro de page", {"type": "integer", "minimum": 1, "default": 1}),
           query("size", "Résultats par page (100 maximum)", {"type": "integer", "minimum": 1, "maximum": 100,
                                                             "default": 20})]
@@ -124,6 +125,20 @@ def build_spec() -> dict:
         "Alert": {"type": "object", "additionalProperties": True, "example": {
             "id": "65f1c0...", "rule_name": "Brute force", "severity": "high", "key": "185.220.101.45",
             "count": 12, "status": "open", "blocked": True, "created_at": "2026-11-30T12:00:00"}},
+        "User": {"type": "object", "properties": {
+            "username": {"type": "string"}, "email": {"type": "string"},
+            "role": {"type": "string", "enum": ["lecteur", "analyste", "admin"]},
+            "active": {"type": "boolean"}, "created_at": {"type": "string"}},
+            "example": {"username": "marie", "email": "marie@seclog.local", "role": "analyste", "active": True,
+                        "created_at": "2026-12-14T09:00:00+00:00"}},
+        "UserCreate": {"type": "object", "required": ["username", "email", "role"], "properties": {
+            "username": {"type": "string", "minLength": 3, "maxLength": 32,
+                         "description": "Lettres, chiffres, point, tiret et tiret bas"},
+            "email": {"type": "string"},
+            "role": {"type": "string", "enum": ["lecteur", "analyste", "admin"]},
+            "password": {"type": "string", "minLength": 10, "maxLength": 128,
+                         "description": "Facultatif : sans mot de passe, un mot de passe temporaire est généré "
+                                        "et renvoyé une seule fois (`temporary_password`)"}}},
         "SearchHistoryItem": {"type": "object", "additionalProperties": True, "example": {
             "id": "65f1c0...", "user": "analyste", "criteria": {"severity": "high"}, "total": 364, "took_ms": 12,
             "at": "2026-11-12T10:00:00"}},
@@ -281,6 +296,39 @@ def build_spec() -> dict:
                 "type": "integer", "minimum": 1, "maximum": 1440, "default": 60}}}, {"minutes": 60}, required=False),
             "responses": {"200": ok("Alerte en pause", ref("Alert")), "400": err("minutes invalide"), "401": R401,
                           "403": R403, "404": R404, "409": err("L'état actuel ne permet pas cette action")}}},
+        "/api/v1/users": {
+            "get": {"tags": ["Utilisateurs"], "summary": "Lister les comptes",
+                    "description": "Rôle : admin. Le hash des mots de passe n'est jamais renvoyé.",
+                    "security": SECURED,
+                    "responses": {"200": ok("Comptes", {"type": "object", "properties": {
+                        "results": {"type": "array", "items": ref("User")}}}), "401": R401, "403": R403}},
+            "post": {"tags": ["Utilisateurs"], "summary": "Créer un compte",
+                     "description": "Rôle : admin. Sans `password`, un mot de passe temporaire est généré et "
+                                    "renvoyé une seule fois.",
+                     "security": SECURED, "requestBody": json_body(ref("UserCreate"), USER_CREATE_EXAMPLE),
+                     "responses": {"201": ok("Compte créé", ref("User")), "400": err("Champ invalide"),
+                                   "401": R401, "403": R403,
+                                   "409": err("Nom d'utilisateur ou e-mail déjà utilisé")}}},
+        "/api/v1/users/{username}": {"patch": {
+            "tags": ["Utilisateurs"], "summary": "Modifier un compte (rôle, e-mail, activation)",
+            "description": "Rôle : admin. `active: false` désactive le compte (il n'est jamais supprimé). Un admin ne "
+                           "peut pas changer son propre rôle ni se désactiver. Désactiver ou changer le rôle ferme "
+                           "les sessions ouvertes de l'utilisateur.",
+            "security": SECURED, "parameters": [path_param("username", "Nom d'utilisateur", "marie")],
+            "requestBody": json_body({"type": "object", "properties": {
+                "role": {"type": "string", "enum": ["lecteur", "analyste", "admin"]},
+                "email": {"type": "string"}, "active": {"type": "boolean"}}}, {"active": False}),
+            "responses": {"200": ok("Compte mis à jour", ref("User")), "400": err("Champ invalide"),
+                          "401": R401, "403": R403, "404": R404,
+                          "409": err("Auto-modification interdite ou e-mail déjà utilisé")}}},
+        "/api/v1/users/{username}/password-reset": {"post": {
+            "tags": ["Utilisateurs"], "summary": "Réinitialiser le mot de passe",
+            "description": "Rôle : admin. Génère un mot de passe temporaire (renvoyé une seule fois) et ferme les "
+                           "sessions ouvertes du compte.",
+            "security": SECURED, "parameters": [path_param("username", "Nom d'utilisateur", "marie")],
+            "responses": {"200": ok("Mot de passe temporaire", example={
+                "username": "marie", "temporary_password": "<affiché une seule fois>", "sessions_revoked": 1}),
+                "401": R401, "403": R403, "404": R404}}},
         "/api/v1/blacklist": {"get": {
             "tags": ["Liste noire d'IP"], "summary": "Adresses IP bloquées",
             "description": "Rôle : admin (ou en-tête `X-Admin-Token` pour les scripts).",
@@ -307,11 +355,11 @@ def build_spec() -> dict:
                 "`seclog_sid` est posé dans ton navigateur et Swagger l'envoie automatiquement.\n"
                 "2. Ou bien appelle `POST /auth/login` ici même (Try it out) : le cookie est posé de la même façon.\n"
                 "3. Clique sur **Try it out** puis **Execute** sur chaque route.\n\n"
-                "**Rôles** : lecteur (consulter) < analyste (+ importer des fichiers) < admin (+ règles d'alerte et "
-                "liste noire). Les codes 401 (non connecté) et 403 (rôle insuffisant) sont documentés sur chaque route.")},
+                "**Rôles** : lecteur (consulter) < analyste (+ importer des fichiers) < admin (+ règles d'alerte, "
+                "comptes et liste noire). Les codes 401 (non connecté) et 403 (rôle insuffisant) sont documentés sur chaque route.")},
         "servers": [{"url": "/", "description": "Serveur courant"}],
         "tags": [{"name": n} for n in ("Système", "Authentification", "Logs", "Fichiers", "Règles d'alerte",
-                                       "Alertes", "Liste noire d'IP")],
+                                       "Alertes", "Utilisateurs", "Liste noire d'IP")],
         "components": {"schemas": schemas, "securitySchemes": {
             "cookieAuth": {"type": "apiKey", "in": "cookie", "name": "seclog_sid",
                            "description": "Cookie de session posé par /auth/login (HttpOnly : géré par le navigateur)"},

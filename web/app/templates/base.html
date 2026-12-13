@@ -40,6 +40,11 @@
           <a class="nav-link{% if active_page == 'upload' %} active{% endif %}" href="/upload">Import de logs</a>
         </li>
         {% endif %}
+        {% if current_user.role == 'admin' %}
+        <li class="nav-item">
+          <a class="nav-link{% if active_page == 'admin' %} active{% endif %}" href="/admin">Administration</a>
+        </li>
+        {% endif %}
         {% endif %}
       </ul>
       {% if current_user %}

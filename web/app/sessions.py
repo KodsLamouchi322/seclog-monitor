@@ -49,6 +49,22 @@ def load_session():
     return json.loads(raw) if raw else None
 
 
+def revoke_user_sessions(username) -> int:
+    """Ferme toutes les sessions d'un utilisateur (désactivation, changement de rôle, nouveau mot de passe).
+    Retourne le nombre de sessions supprimées ; lève RedisError si Redis est indisponible."""
+    r = get_redis()
+    removed = 0
+    for key in r.scan_iter(match=PREFIX + "*"):
+        raw = r.get(key)
+        try:
+            data = json.loads(raw) if raw else None
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("username") == username:
+            removed += r.delete(key)
+    return removed
+
+
 @bp.get("/auth/me")
 def me():
     s = load_session()

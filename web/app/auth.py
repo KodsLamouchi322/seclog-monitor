@@ -16,6 +16,7 @@ from redis.exceptions import RedisError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .access import get_session
+from .audit import record
 from .cache import get_redis
 from .db import get_db
 from .sessions import create_session, set_session_cookie
@@ -77,6 +78,10 @@ def login():
     fail_key = FAIL_PREFIX + ip
 
     if user and pwd_ok:
+        if not user.get("active", True):  # compte désactivé par un admin (absent = actif, anciens comptes)
+            record("auth.login_failed", target=username, result="denied", actor=username,
+                   detail={"reason": "compte désactivé"})
+            return jsonify(error="account_disabled", message="Compte désactivé. Contactez un administrateur."), 403
         try:
             get_redis().delete(fail_key)
         except RedisError:
@@ -84,10 +89,13 @@ def login():
         sid = create_session(username, user.get("role", "user"))
         if sid is None:
             return jsonify(error="unavailable", message="Service de sessions indisponible"), 503
+        record("auth.login", target=username, actor=username, role=user.get("role"))
         resp = jsonify(status="ok", username=username)
         set_session_cookie(resp, sid)
         return resp, 200
 
+    record("auth.login_failed", target=username[:64], result="failure",
+           detail={"reason": "identifiants invalides"})
     cfg = current_app.config
     max_fails = cfg["LOGIN_MAX_FAILS"]
     count = None
@@ -104,6 +112,8 @@ def login():
             r.setex(BL_PREFIX + ip, cfg["BLACKLIST_TTL"], "1")
             r.delete(fail_key)
             log.error("IP %s mise en liste noire après %s échecs (TTL %s s)", ip, count, cfg["BLACKLIST_TTL"])
+            record("auth.ip_blocked", target=ip, result="denied",
+                   detail={"failures": count, "ttl_seconds": cfg["BLACKLIST_TTL"]})
             resp = jsonify(error="ip_blacklisted", message="Trop d'échecs : IP bloquée.")
             resp.status_code = 403
             resp.headers["Retry-After"] = str(cfg["BLACKLIST_TTL"])
@@ -166,4 +176,5 @@ def unblock(ip):
         return jsonify(error="unavailable", message="Redis indisponible"), 503
     if not removed:
         return jsonify(error="not_found", message="IP absente de la liste noire"), 404
+    record("blacklist.unblock", target=ip, actor=(get_session() or {}).get("username") or "admin-token")
     return jsonify(status="unblocked", ip=ip)

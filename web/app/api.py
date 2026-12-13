@@ -9,6 +9,7 @@ from flask import Blueprint, Response, jsonify, request
 from pymongo.errors import PyMongoError
 
 from .access import get_session
+from .audit import record
 from .cache import cached_json
 from .db import get_db
 from .es import INDEX, get_es
@@ -66,6 +67,9 @@ def _export_row(src: dict) -> list:
     return [_csv_safe(v) for v in values]
 
 
+AUDIT_FILTERS = {"q", "event_type", "result", "severity", "ip", "country", "date_from", "date_to"}
+
+
 @bp.get("/logs/export")
 def export_logs():
     """Export CSV des résultats d'une recherche (mêmes filtres que /logs), 10 000 lignes maximum."""
@@ -86,6 +90,8 @@ def export_logs():
     headers = {"Content-Disposition": f'attachment; filename="{name}"'}
     if res["hits"]["total"]["value"] > EXPORT_MAX:
         headers["X-Export-Truncated"] = "true"
+    filters = {k: v[:100] for k, v in request.args.items() if k in AUDIT_FILTERS and v}  # clés connues seulement
+    record("export.csv", target=name, detail={"rows": len(res["hits"]["hits"]), "filters": filters})
     # BOM UTF-8 : Excel affiche correctement les accents
     return Response("\ufeff" + out.getvalue(), mimetype="text/csv", headers=headers)
 

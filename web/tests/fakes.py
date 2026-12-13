@@ -25,12 +25,12 @@ class FakeCollection:
 
     @staticmethod
     def _match(doc, query):
+        ops = {"$in": lambda a, b: a in b, "$ne": lambda a, b: a != b,
+               "$gte": lambda a, b: a is not None and a >= b, "$gt": lambda a, b: a is not None and a > b,
+               "$lte": lambda a, b: a is not None and a <= b, "$lt": lambda a, b: a is not None and a < b}
         for key, value in query.items():
-            if isinstance(value, dict) and "$in" in value:
-                if doc.get(key) not in value["$in"]:
-                    return False
-            elif isinstance(value, dict) and "$gte" in value:
-                if not doc.get(key) or doc[key] < value["$gte"]:
+            if isinstance(value, dict) and value and set(value) <= set(ops):
+                if not all(ops[op](doc.get(key), arg) for op, arg in value.items()):
                     return False
             elif doc.get(key) != value:
                 return False

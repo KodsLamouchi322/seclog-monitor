@@ -43,6 +43,9 @@ def create_app() -> Flask:
     from .alerts_api import bp as alerts_bp
 
     app.register_blueprint(alerts_bp)
+    from .users_api import bp as users_bp
+
+    app.register_blueprint(users_bp)
     from .ratelimit import init_rate_limit
     init_rate_limit(app)
     from .auth import bp as auth_bp, init_blacklist
@@ -79,6 +82,10 @@ def create_app() -> Flask:
     @app.get("/rules")
     def rules_page():
         return render_template("rules.html")
+
+    @app.get("/admin")
+    def admin_page():
+        return render_template("admin.html")
 
     @app.get("/docs")
     def docs_page():
