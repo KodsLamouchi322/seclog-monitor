@@ -6,6 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Correctifs de sécurité Debian (libc, openssl, zstd) publiés après la dernière image de base
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Utilisateur non-root
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --create-home app
@@ -14,7 +19,8 @@ RUN groupadd --system --gid 10001 app \
 ARG INSTALL_DEV=0
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install -r requirements.txt \
- && if [ "$INSTALL_DEV" = "1" ]; then pip install -r requirements-dev.txt; fi
+ && if [ "$INSTALL_DEV" = "1" ]; then pip install -r requirements-dev.txt; fi \
+ && pip uninstall -y setuptools wheel
 
 COPY wsgi.py .
 COPY app ./app
