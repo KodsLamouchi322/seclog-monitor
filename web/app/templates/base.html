@@ -10,7 +10,7 @@
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark d-print-none">
   <div class="container">
     <a class="navbar-brand fw-semibold" href="/">SecLog Monitor</a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
@@ -40,6 +40,11 @@
           <a class="nav-link{% if active_page == 'upload' %} active{% endif %}" href="/upload">Import de logs</a>
         </li>
         {% endif %}
+        {% if current_user.role in ('analyste', 'admin') %}
+        <li class="nav-item">
+          <a class="nav-link{% if active_page == 'reports' %} active{% endif %}" href="/reports">Conformité</a>
+        </li>
+        {% endif %}
         {% if current_user.role == 'admin' %}
         <li class="nav-item">
           <a class="nav-link{% if active_page == 'admin' %} active{% endif %}" href="/admin">Administration</a>
@@ -61,7 +66,7 @@
 
 <main class="container py-4 flex-grow-1">
   {% if crumbs %}
-  <nav aria-label="breadcrumb">
+  <nav aria-label="breadcrumb" class="d-print-none">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><a href="/">Accueil</a></li>
       {% for label, href in crumbs %}
@@ -87,7 +92,7 @@
   {% block content %}{% endblock %}
 </main>
 
-<footer class="border-top bg-white py-3 mt-auto">
+<footer class="border-top bg-white py-3 mt-auto d-print-none">
   <div class="container small text-muted d-flex justify-content-between flex-wrap">
     <span>SecLog Monitor - mini-projet ELK (scénario C)</span>
     <a class="text-muted" href="/health">État des services</a>

@@ -5,7 +5,7 @@ Une seule règle globale (before_request) protège toute l'application :
 - tout le reste exige une session valide (cookie seclog_sid, stockée dans Redis) ;
 - selon le rôle : lecteur < analyste < admin.
   - lecteur : consulter (recherche, statistiques, fichiers) ;
-  - analyste : lecteur + importer des fichiers (/upload) ;
+  - analyste : lecteur + importer des fichiers (/upload) + consulter le rapport de conformité (/reports) ;
   - admin : tout, y compris la liste noire d'IP, la gestion des règles d'alerte et des comptes (/admin).
 Un rôle inconnu n'a aucun droit.
 """
@@ -40,6 +40,8 @@ def role_level(session) -> int:
 def required_level(path: str, method: str) -> int:
     if path == "/admin" or path.startswith("/api/v1/users"):
         return ROLE_LEVEL["admin"]  # gestion des comptes : même la lecture est réservée aux admins
+    if path == "/reports" or path.startswith("/api/v1/reports"):
+        return ROLE_LEVEL["analyste"]  # rapport de conformité : lecture seule, analyste et admin
     if method not in SAFE_METHODS and path.startswith("/api/v1/rules"):
         return ROLE_LEVEL["admin"]  # créer, modifier, supprimer ou tester une règle d'alerte
     if path.startswith("/upload") or method not in SAFE_METHODS:

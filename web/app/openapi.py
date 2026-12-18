@@ -139,6 +139,19 @@ def build_spec() -> dict:
             "password": {"type": "string", "minLength": 10, "maxLength": 128,
                          "description": "Facultatif : sans mot de passe, un mot de passe temporaire est généré "
                                         "et renvoyé une seule fois (`temporary_password`)"}}},
+        "ComplianceReport": {"type": "object", "properties": {
+            "month": {"type": "string", "example": "2026-11"}, "period": {"type": "object"},
+            "generated_at": {"type": "string"}, "generated_by": {"type": "string"},
+            "read_only": {"type": "boolean"}, "summary": {"type": "object", "additionalProperties": {
+                "type": "integer"}},
+            "audit": {"type": "object", "description": "Sections admin, config et access : total, by_action, events "
+                                                       "(200 dernières lignes), listed_total, truncated"},
+            "alerts": {"type": "object", "description": "total, by_severity, by_status, blocked_ips, "
+                                                        "critical_unresolved"}},
+            "example": {"month": "2026-11", "read_only": True,
+                        "summary": {"admin_actions": 4, "config_changes": 6, "sensitive_access": 31, "alerts": 12,
+                                    "critical_alerts": 2, "logins": 58, "admin_logins": 9, "failed_logins": 17,
+                                    "ip_blocks": 2, "access_denied": 3}}},
         "SearchHistoryItem": {"type": "object", "additionalProperties": True, "example": {
             "id": "65f1c0...", "user": "analyste", "criteria": {"severity": "high"}, "total": 364, "took_ms": 12,
             "at": "2026-11-12T10:00:00"}},
@@ -329,6 +342,24 @@ def build_spec() -> dict:
             "responses": {"200": ok("Mot de passe temporaire", example={
                 "username": "marie", "temporary_password": "<affiché une seule fois>", "sessions_revoked": 1}),
                 "401": R401, "403": R403, "404": R404}}},
+        "/api/v1/reports/compliance": {"get": {
+            "tags": ["Rapports"], "summary": "Rapport de conformité mensuel (lecture seule)",
+            "description": "Rôle : analyste ou admin. Actions d'administration, modifications de configuration et "
+                           "accès sensibles du mois (journal d'audit), alertes par gravité et par statut. "
+                           "Chaque consultation est elle-même journalisée.",
+            "security": SECURED,
+            "parameters": [query("month", "Mois civil UTC, AAAA-MM (défaut : mois en cours)", example="2026-11")],
+            "responses": {"200": ok("Rapport", ref("ComplianceReport")), "400": err("month invalide"),
+                          "401": R401, "403": R403, "503": err("Base de données indisponible")}}},
+        "/api/v1/reports/compliance/export": {"get": {
+            "tags": ["Rapports"], "summary": "Exporter le journal d'audit du mois (CSV)",
+            "description": "Rôle : analyste ou admin. 10 000 lignes au maximum (en-tête `X-Export-Truncated` si "
+                           "tronqué).",
+            "security": SECURED,
+            "parameters": [query("month", "Mois civil UTC, AAAA-MM (défaut : mois en cours)", example="2026-11")],
+            "responses": {"200": {"description": "Fichier CSV (UTF-8 avec BOM)", "content": {"text/csv": {
+                "schema": {"type": "string"}}}}, "400": err("month invalide"), "401": R401, "403": R403,
+                "503": err("Base de données indisponible")}}},
         "/api/v1/blacklist": {"get": {
             "tags": ["Liste noire d'IP"], "summary": "Adresses IP bloquées",
             "description": "Rôle : admin (ou en-tête `X-Admin-Token` pour les scripts).",
@@ -355,11 +386,11 @@ def build_spec() -> dict:
                 "`seclog_sid` est posé dans ton navigateur et Swagger l'envoie automatiquement.\n"
                 "2. Ou bien appelle `POST /auth/login` ici même (Try it out) : le cookie est posé de la même façon.\n"
                 "3. Clique sur **Try it out** puis **Execute** sur chaque route.\n\n"
-                "**Rôles** : lecteur (consulter) < analyste (+ importer des fichiers) < admin (+ règles d'alerte, "
-                "comptes et liste noire). Les codes 401 (non connecté) et 403 (rôle insuffisant) sont documentés sur chaque route.")},
+                "**Rôles** : lecteur (consulter) < analyste (+ importer des fichiers, rapport de conformité) < admin "
+                "(+ règles d'alerte, comptes et liste noire). Les codes 401 (non connecté) et 403 (rôle insuffisant) sont documentés sur chaque route.")},
         "servers": [{"url": "/", "description": "Serveur courant"}],
         "tags": [{"name": n} for n in ("Système", "Authentification", "Logs", "Fichiers", "Règles d'alerte",
-                                       "Alertes", "Utilisateurs", "Liste noire d'IP")],
+                                       "Alertes", "Utilisateurs", "Rapports", "Liste noire d'IP")],
         "components": {"schemas": schemas, "securitySchemes": {
             "cookieAuth": {"type": "apiKey", "in": "cookie", "name": "seclog_sid",
                            "description": "Cookie de session posé par /auth/login (HttpOnly : géré par le navigateur)"},

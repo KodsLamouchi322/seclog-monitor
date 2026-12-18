@@ -40,6 +40,8 @@ ACTIONS = {
     "auth.ip_blocked": ("access", "Adresse IP bloquée (trop d'échecs)"),
     "access.denied": ("access", "Accès refusé (droits insuffisants)"),
     "export.csv": ("access", "Export CSV de logs"),
+    "report.view": ("access", "Consultation du rapport de conformité"),
+    "report.export": ("access", "Export CSV du rapport de conformité"),
 }
 RESULTS = ("success", "failure", "denied")
 MAX_TARGET = 200
