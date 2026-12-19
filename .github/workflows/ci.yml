@@ -119,6 +119,7 @@ jobs:
           context: web
           load: true
           tags: ${{ env.IMAGE }}:ci
+          build-args: APT_REFRESH=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Trivy (vulnérabilités de l'image)
@@ -144,6 +145,7 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: APT_REFRESH=${{ github.run_id }}
           cache-from: type=gha
 
   # 5. Staging : la stack complète démarre dans le runner et un test de fumée vérifie l'application

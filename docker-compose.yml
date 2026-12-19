@@ -147,7 +147,9 @@ services:
         condition: service_healthy
     networks: [seclog-net]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      # Vérifie seulement que gunicorn répond. /health, lui, teste aussi ES, Mongo, Redis et Logstash : l'utiliser ici
+      # rendait « web » « unhealthy » dès qu'un autre service démarrait lentement (typique sur un runner CI).
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/static/css/app.css', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5

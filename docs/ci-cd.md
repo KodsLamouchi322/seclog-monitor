@@ -39,3 +39,11 @@ docker compose build web                       # une fois : installe pytest-cov 
 docker compose exec web python -m pytest tests -q --cov=app --cov-report=html
 ```
 Le rapport est dans `web/htmlcov/index.html`. Bandit : `pip install bandit && bandit -r web/app -ll`.
+
+## Pièges rencontrés
+
+- **Scan Trivy de l'image rouge alors que le Dockerfile est à jour** : le cache GitHub Actions rejouait l'ancienne
+  étape `apt-get upgrade`. Le paramètre `APT_REFRESH` (valeur = numéro d'exécution du CI) la refait à chaque passage.
+- **`seclog-web` « unhealthy » en staging** : son healthcheck appelait `/health`, qui vérifie aussi Elasticsearch,
+  MongoDB, Redis et Logstash. Il interroge maintenant un fichier statique (gunicorn répond). Le test de fumée appelle
+  toujours `/health` à la fin : c'est lui qui vérifie que toute la pile est prête.
